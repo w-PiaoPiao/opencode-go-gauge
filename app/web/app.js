@@ -298,6 +298,39 @@ const PAGE_SIZE = 7;
 const COLOR = { input: "#4f8ef7", output: "#22c55e", reasoning: "#a78bfa", cache: "#06b6d4", cost: "#d97706" };
 /* 模型环形图 / 堆叠趋势图共享配色: 同一模型在两图中同色 (第 6 槽粉红为扩展位) */
 const MODEL_PALETTE = [COLOR.input, COLOR.output, COLOR.reasoning, COLOR.cache, COLOR.cost, "#ec4899"];
+/* 峰谷档位是语义而不是排名: 统计页拆档后模型名带「 峰 / 谷」后缀 (见 db._PEAK_SUFFIX),
+   峰恒蓝、谷恒绿 —— 换维度/换窗口/其他模型插队时颜色都不跳. 其余模型颜色不固定,
+   仍按排行动态取色, 只是跳过峰/谷已占用的槽位, 避免普通模型和档位撞成同色;
+   未拆档 (无后缀) 时分配结果与改动前完全一致. */
+const TIER_SUFFIX_COLOR = { " 峰": COLOR.input, " 谷": COLOR.output };
+function tierColorOf(model) {
+  const s = String(model || "");
+  if (s.endsWith(" 峰")) return TIER_SUFFIX_COLOR[" 峰"];
+  if (s.endsWith(" 谷")) return TIER_SUFFIX_COLOR[" 谷"];
+  return "";
+}
+/* 按入参顺序分配模型颜色, 返回 Map<模型名, 颜色>: 环形图与趋势图共用本规则才能同模型同色 */
+function modelColorMap(models) {
+  const colors = new Map();
+  const taken = new Set();
+  models.forEach((m) => {
+    const fixed = tierColorOf(m);
+    if (fixed) {
+      colors.set(m, fixed);
+      taken.add(fixed);
+    }
+  });
+  let slot = 0;
+  models.forEach((m) => {
+    if (colors.has(m)) return;
+    while (slot < MODEL_PALETTE.length && taken.has(MODEL_PALETTE[slot])) slot += 1;
+    const color = MODEL_PALETTE[slot % MODEL_PALETTE.length];
+    colors.set(m, color);
+    taken.add(color);
+    slot += 1;
+  });
+  return colors;
+}
 /* 模型在当前维度 (输入/输出/成本) 的取值口径 —— 环形图与堆叠图共用, 保证排序同源 */
 function modelDimValue(m, dim) {
   return dim === "input" ? m.total_input_tokens : dim === "output" ? m.total_output_tokens : m.total_cost_usd;
@@ -1094,12 +1127,13 @@ function chartModel(models) {
   const fmt = dim === "cost" ? (v) => fmtMoney(v) : fmtTokens;
   const sorted = [...models].sort((a, b) => getVal(b) - getVal(a));
   const top = sorted.slice(0, 6);
-  const palette = MODEL_PALETTE;
+  // top 含被排除项: 颜色按全量排序分配, 勾掉某项不会让其余模型换色
+  const colorOf = modelColorMap(top.map((m) => m.model));
   cModel = new Chart(canvas, {
     type: "doughnut",
     data: {
       labels: top.map((m) => m.model),
-      datasets: [{ data: top.map(getVal), backgroundColor: palette, borderWidth: 2, borderColor: cssVar("--card") }],
+      datasets: [{ data: top.map(getVal), backgroundColor: top.map((m) => colorOf.get(m.model)), borderWidth: 2, borderColor: cssVar("--card") }],
     },
     options: {
       responsive: false, maintainAspectRatio: false, cutout: "60%",
@@ -1184,6 +1218,8 @@ function chartModelTrend(rangeModels) {
   const from = firstOn > 0 ? firstOn : 0;
   const labels = modelTrendData.days.slice(from).map((d) => d.slice(5));  // MM-DD
   const raw = ranked.map((x) => (x.s[dim] || []).slice(from));
+  // 配色顺序以本图 ranked 为准 (环形图成员在前): 峰/谷固定色, 其余跳过已占槽位
+  const colorOf = modelColorMap(ranked.map((x) => x.s.model));
   // 按天归一 (堆叠面积): 每天合计=100%, 看的是构成变化而非绝对量 —— 绝对量由
   // 旁边的「用量趋势」卡片负责。基数只取参与绘制的模型 (与环形图同口径: 环形图
   // 也只画 top6, 其百分比同样是 top6 内部占比); 全天无量的日子整片塌到 0
@@ -1192,8 +1228,8 @@ function chartModelTrend(rangeModels) {
     label: x.s.model,
     data: labels.map((_, k) => dayTotals[k] > 0 ? raw[i][k] / dayTotals[k] * 100 : 0),
     _raw: raw[i],  // 提示框里同时给出占比与原始值
-    backgroundColor: MODEL_PALETTE[i],
-    borderColor: MODEL_PALETTE[i],
+    backgroundColor: colorOf.get(x.s.model),
+    borderColor: colorOf.get(x.s.model),
     fill: true, stack: "s",
     borderWidth: 1, pointRadius: 0, pointHoverRadius: 3,
     // 稀疏尖峰数据: 默认的 Catmull-Rom 平滑会过冲 (画出负值/高于真实峰值的假峰),

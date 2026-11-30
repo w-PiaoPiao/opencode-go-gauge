@@ -86,6 +86,41 @@ private val MODEL_COLORS = listOf(
 )
 
 /**
+ * 峰谷档位固定配色 (桌面 modelColorMap parity): 统计页拆档后模型名带「 峰 / 谷」后缀
+ * (后端 db._PEAK_SUFFIX), 峰恒蓝、谷恒绿 —— 换维度/换窗口/其他模型插队时颜色都不跳。
+ * 其余模型颜色不固定, 仍按排行动态取色, 只是跳过峰/谷已占用的槽位; 未拆档时
+ * 分配结果与改动前一致。
+ */
+private fun tierColorOf(model: String): Color? = when {
+    model.endsWith(" 峰") -> GgChart.Input
+    model.endsWith(" 谷") -> GgChart.Output
+    else -> null
+}
+
+/** 按入参顺序分配模型颜色: 环形图与趋势图共用本规则才能同模型同色。 */
+private fun modelColorMap(order: List<String>): Map<String, Color> {
+    val colors = LinkedHashMap<String, Color>()
+    val taken = mutableSetOf<Color>()
+    order.forEach { name ->
+        tierColorOf(name)?.let { fixed ->
+            colors[name] = fixed
+            taken.add(fixed)
+        }
+    }
+    var slot = 0
+    order.forEach { name ->
+        if (!colors.containsKey(name)) {
+            while (slot < MODEL_COLORS.size && taken.contains(MODEL_COLORS[slot])) slot += 1
+            val color = MODEL_COLORS[slot % MODEL_COLORS.size]
+            colors[name] = color
+            taken.add(color)
+            slot += 1
+        }
+    }
+    return colors
+}
+
+/**
  * Chart wrappers for MPAndroidChart — equivalents of the desktop Chart.js charts.
  * Charts are View-based, wrapped via AndroidView; `update` re-applies data on recomposition
  * (theme/language/currency switches re-render automatically).
@@ -196,17 +231,18 @@ fun ModelPieChart(
     animate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val palette = remember { MODEL_COLORS.map { it.toArgbInt() } }
     val fmt: (Double) -> String = if (dim == "cost") { v -> Fmt.money(v, currency, usdCny) } else { v -> Fmt.tokens(v) }
     // 全量 top6 定序: 颜色与图例都按全量排序的索引分配 —— 排除某项不改变其余项颜色
     val top = remember(models, dim) { models.sortedByDescending { getVal(it, dim) }.take(6) }
+    // 峰/谷固定色, 其余模型按顺序取剩余槽位 (与趋势图同一套规则)
+    val colorByName = remember(top) { modelColorMap(top.map { it.model }) }
     // Rebuild slices only when models/dim/exclusions change; 扇区只画参与统计的模型,
     // 占比随排除自动归一.
-    val pieData = remember(top, dim, excludedModels) {
+    val pieData = remember(top, dim, excludedModels, colorByName) {
         val visible = top.withIndex().filter { it.value.model !in excludedModels }
         val entries = visible.map { PieEntry(getVal(it.value, dim).toFloat(), it.value.model) }
         val ds = PieDataSet(entries, "").apply {
-            colors = visible.map { palette[it.index % palette.size] }
+            colors = visible.map { colorByName.getValue(it.value.model).toArgbInt() }
             sliceSpace = 2f
             // 扇区数值标签在窄屏 + 小扇区上必然互相重叠 (MPAndroidChart 无法按扇区
             // 控制是否绘制): 数值统一放到下方自绘图例展示
@@ -252,7 +288,7 @@ fun ModelPieChart(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
-            top.forEachIndexed { i, m ->
+            top.forEach { m ->
                 val excluded = m.model in excludedModels
                 Row(
                     modifier = Modifier
@@ -265,7 +301,7 @@ fun ModelPieChart(
                     Box(
                         Modifier
                             .size(8.dp)
-                            .background(Color(palette[i % palette.size]), CircleShape),
+                            .background(colorByName.getValue(m.model), CircleShape),
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
@@ -533,10 +569,10 @@ fun ModelTrendChart(
             List(days.size) { i -> if (totals[i] > 0.0) (values[i] / totals[i] * 100.0).toFloat() else 0f }
         }
     }
-    val colors = remember(ranked, order) {
-        ranked.map { (series, _) ->
-            MODEL_COLORS[(order[series.model] ?: (MODEL_COLORS.size - 1)) % MODEL_COLORS.size]
-        }
+    // 配色: 峰/谷固定色, 其余按绘制顺序 (环形图成员在前) 取剩余槽位 —— 与环形图同规则
+    val colors = remember(ranked) {
+        val byName = modelColorMap(ranked.map { it.first.model })
+        ranked.map { byName.getValue(it.first.model) }
     }
     val fmtRaw: (Double) -> String = remember(dim, currency, usdCny) {
         if (dim == "cost") {

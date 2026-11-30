@@ -288,16 +288,68 @@ export struct StatsPage {
     ]
   }
 
+  /** 峰谷档位固定配色：拆档后的模型名带「 峰 / 谷」后缀（后端 db._PEAK_SUFFIX），峰恒蓝、谷恒绿。 */
+  private tierColorOf(model: string): string {
+    if (model.endsWith(' 峰')) {
+      return Theme.chartInput()
+    }
+    if (model.endsWith(' 谷')) {
+      return Theme.chartOutput()
+    }
+    return ''
+  }
+
+  /**
+   * 按入参顺序分配模型颜色（桌面 modelColorMap / 安卓 modelColorMap 同规则）：
+   * 峰/谷先占固定色，其余模型动态取调色板并跳过已占用槽位 —— 换维度/换窗口/其他模型
+   * 插队时峰谷颜色都不跳；未拆档（无后缀）时分配结果与改动前一致。
+   */
+  private modelColorMap(names: string[]): Map<string, string> {
+    const palette: string[] = this.modelPalette()
+    const colors: Map<string, string> = new Map<string, string>()
+    const taken: Set<string> = new Set<string>()
+    for (const name of names) {
+      const fixed: string = this.tierColorOf(name)
+      if (fixed.length > 0) {
+        colors.set(name, fixed)
+        taken.add(fixed)
+      }
+    }
+    let slot: number = 0
+    for (const name of names) {
+      if (colors.has(name)) {
+        continue
+      }
+      while (slot < palette.length && taken.has(palette[slot])) {
+        slot++
+      }
+      const color: string = palette[slot % palette.length]
+      colors.set(name, color)
+      taken.add(color)
+      slot++
+    }
+    return colors
+  }
+
+  private modelColorOf(colors: Map<string, string>, name: string): string {
+    const color: string | undefined = colors.get(name)
+    return color === undefined ? Theme.chartInput() : color
+  }
+
   private modelSegments(): ChartSegment[] {
     const out: ChartSegment[] = []
     const list: ModelStat[] = this.sortedModels()
-    const palette: string[] = this.modelPalette()
     const n: number = Math.min(6, list.length)
+    const names: string[] = []
+    for (let i = 0; i < n; i++) {
+      names.push(list[i].model)
+    }
+    const colors: Map<string, string> = this.modelColorMap(names)
     for (let i = 0; i < n; i++) {
       const m: ModelStat = list[i]
       const v: number = this.modelValue(m)
       if (v > 0) {
-        out.push({ name: m.model, value: v, color: palette[i % palette.length] })
+        out.push({ name: m.model, value: v, color: this.modelColorOf(colors, m.model) })
       }
     }
     return out
@@ -546,13 +598,17 @@ export struct StatsPage {
       return out
     }
     const lead: number = this.modelTrendLead()
-    const palette: string[] = this.modelPalette()
     const n: number = Math.min(6, mt.series.length)
+    const names: string[] = []
+    for (let i = 0; i < n; i++) {
+      names.push(mt.series[i].model)
+    }
+    const colors: Map<string, string> = this.modelColorMap(names)
     for (let i = 0; i < n; i++) {
       const s: ModelTrendSeries = mt.series[i]
       const raw: number[] = this.modelDim === 'output' ? s.output : (this.modelDim === 'cost' ? s.cost : s.input)
       const values: number[] = lead > 0 ? raw.slice(lead) : raw
-      out.push({ name: s.model, color: palette[i % palette.length], values })
+      out.push({ name: s.model, color: this.modelColorOf(colors, s.model), values })
     }
     return out
   }
