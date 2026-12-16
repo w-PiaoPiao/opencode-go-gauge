@@ -87,6 +87,12 @@
     `setApplicationIconImage` 的 Dock 图标不会被系统自动遮罩，必须直接给这张网格图，否则显示为硬边正方形。
   - 运行时切换边界：macOS 可换 Dock 图标、Windows 可换任务栏图标（`.app`/`.exe` 安装包图标构建时固定蓝）；
     Android 用 activity-alias 真正切换启动器图标；HarmonyOS 无启动器图标切换 API（固定蓝 H），只切应用内 Logo。
+- **macOS 27 起 AppKit 对后台线程零容忍**（2026-11-29 实机踩坑，表现为启动约 1.2 秒「GoGauge 意外退出」）：
+  `-[NSStatusItem setMenu:]` 在非主线程会进入 BoardServices 的 `assertBarrierOnQueue`，直接
+  EXC_BREAKPOINT/SIGTRAP（崩溃报告栈：`gousage-tray-refresh` → pystray `update_menu` → setMenu_）。
+  macOS 侧所有 AppKit 调用必须经 `main._mac_call_on_main`（主线程就地执行，否则 `AppHelper.callAfter`）；
+  注意 pystray `run_detached` 的 setup 回调也在独立线程，`visible=True` / 改 NSImage 同样要回主线程。
+  回归用例：`tests/test_perf_runtime_opt.py::test_refresh_once_schedules_menu_rebuild_on_main_thread_on_macos`。
 
 ## 5. 同步引擎不变量（三端同构，改动必须三端同改）
 

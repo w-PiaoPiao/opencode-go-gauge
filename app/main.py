@@ -152,6 +152,32 @@ _mac_lock_fd = None  # 首实例持有的锁文件句柄 (存活期间 flock 有
 _udp_show_ref: dict[str, object] = {"fn": None}  # 首实例注册的"前置主窗"回调
 
 
+def _mac_call_on_main(fn: Callable[[], None]) -> None:
+    """把一次 AppKit 调用投递到主线程执行 (macOS); 已在主线程则就地执行.
+
+    macOS 27 起 AppKit 不再容忍 NSStatusItem/NSMenu 的后台线程操作:
+    ``-[NSStatusItem setMenu:]`` 会进入 BoardServices 的
+    ``assertBarrierOnQueue``, 非主线程调用直接 EXC_BREAKPOINT (SIGTRAP) 崩溃
+    (2026-11-29 真机崩溃报告: GoGauge 启动 1.2s 后由 gousage-tray-refresh
+    线程的 update_menu 触发). 因此 macOS 侧所有 AppKit 调用只能经这里.
+    投递失败 (退出中/主事件循环不可用) 时静默放弃本次 UI 操作.
+    """
+    if not _IS_MAC:
+        fn()
+        return
+    try:
+        from AppKit import NSThread
+
+        if NSThread.isMainThread():
+            fn()
+            return
+        from PyObjCTools import AppHelper
+
+        AppHelper.callAfter(fn)
+    except Exception:  # noqa: BLE001  PyObjCTools 不可用/主循环已停: 放弃本次操作
+        pass
+
+
 def _mac_activate_app() -> None:
     """把应用带到前台: Dock 点击/托盘唤起时, 其他 App 全屏时也能正常置前."""
     try:
@@ -746,8 +772,15 @@ class TrayIcon:
         except Exception:  # noqa: BLE001
             self._rows = []
         try:
-            if self._icon and not _quitting:
-                self._icon.update_menu()
+            icon = self._icon
+            if icon and not _quitting:
+                if _IS_MAC:
+                    # 取数留在本后台线程; 重建 NSMenu 必须回主线程 ——
+                    # macOS 27 起后台线程 setMenu_ 会触发 BoardServices 断言,
+                    # 直接 EXC_BREAKPOINT 崩溃 (不是"可能出问题", 是必崩).
+                    _mac_call_on_main(icon.update_menu)
+                else:
+                    icon.update_menu()
         except Exception:  # noqa: BLE001
             pass
 
@@ -783,8 +816,9 @@ class TrayIcon:
             if _IS_MAC:
                 # macOS: 主线程构造(Icon 里创建 NSStatusItem/NSWindow 需在主线程),
                 # run_detached 仅注册, 不启动独立 run loop, 由 pywebview 驱动.
-                self._icon.run_detached(setup=lambda i: setattr(i, "visible", True))
-                self._apply_template_image()
+                # setup 回调由 pystray 在独立线程执行, 显示图标/改 NSImage 同样
+                # 必须回主线程 (macOS 27 对后台 AppKit 调用直接崩).
+                self._icon.run_detached(setup=self._setup_menu_bar_icon)
             else:
                 # Windows / 其它: pystray 自带事件循环, 放入后台线程.
                 threading.Thread(target=self._icon.run, daemon=True).start()
@@ -796,6 +830,20 @@ class TrayIcon:
             _mlog(f"[tray] 托盘启动失败: {exc}")
             _tray_ready = False
             return False
+
+    def _setup_menu_bar_icon(self, icon) -> None:
+        """pystray run_detached 的 setup 回调 (macOS): 回主线程显示菜单栏图标.
+
+        setup 在 pystray 的独立线程里执行; ``visible = True`` 会创建 NSImage
+        并改 NSStatusItem, 必须回主线程. template 转换放在其后 —— 此时
+        ``_assert_image`` 已建好 NSImage, setTemplate_ 才落在这个实例上.
+        """
+
+        def activate() -> None:
+            icon.visible = True
+            self._apply_template_image()
+
+        _mac_call_on_main(activate)
 
     def _apply_template_image(self) -> None:
         """macOS 菜单栏图标转 template 模式 (按 alpha 渲染单色剪影).

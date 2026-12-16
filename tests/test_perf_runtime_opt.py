@@ -312,6 +312,47 @@ def test_refresh_once_fetches_in_background_then_rebuilds_menu(tmp_path, monkeyp
     ]
 
 
+def test_refresh_once_schedules_menu_rebuild_on_main_thread_on_macos(
+        tmp_path, monkeypatch):
+    """macOS: 后台刷新线程只换缓存, 重建 NSMenu 必须投递回主线程.
+
+    回归 (2026-11-29 实机): macOS 27 起 AppKit 对后台线程的
+    ``-[NSStatusItem setMenu:]`` 不再容忍 —— 会走到 BoardServices 的
+    ``assertBarrierOnQueue``, 直接 EXC_BREAKPOINT/SIGTRAP。表现为 GoGauge
+    启动约 1.2s 后「意外退出」(gousage-tray-refresh 线程首次 update_menu)。
+    """
+    calls: list[str] = []
+    scheduled: list = []
+
+    class FakeIcon:
+        def update_menu(self) -> None:
+            calls.append("update")
+
+    tray = _tray(tmp_path)
+    tray._icon = FakeIcon()
+    monkeypatch.setattr(tray, "_fetch_rows", lambda: ["今日: $2.00 · 2 次"])
+    monkeypatch.setattr(main, "_quitting", False)
+    monkeypatch.setattr(main, "_IS_MAC", True)
+    monkeypatch.setattr(
+        main, "_mac_call_on_main", lambda fn: scheduled.append(fn))
+
+    tray._refresh_once()
+
+    assert tray._rows == ["今日: $2.00 · 2 次"], "取数仍在调用线程完成"
+    assert calls == [], "macOS 上后台线程不得直接调用 update_menu"
+    assert len(scheduled) == 1, "update_menu 必须整体投递主线程"
+    scheduled[0]()  # 模拟主线程执行
+    assert calls == ["update"]
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="AppKit 仅在 macOS 可用")
+def test_mac_call_on_main_runs_inline_on_main_thread():
+    """已在主线程时就地执行, 不绕 AppHelper 队列 (启动路径零额外延迟)."""
+    runs: list[str] = []
+    main._mac_call_on_main(lambda: runs.append("ran"))
+    assert runs == ["ran"]
+
+
 @pytest.mark.parametrize("lang,expected", [("zh", "未登录 · 打开窗口登录"),
                                            ("en", "Not logged in")])
 def test_refresh_once_keeps_not_logged_in_branch(tmp_path, monkeypatch, lang, expected):
