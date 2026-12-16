@@ -1175,6 +1175,47 @@ function chartModel(models) {
 let cModelTrend = null;
 let modelTrendData = null;  // {days: [...], series: [{model, input[], output[], cost[]}]}
 let modelTrendSeq = 0;
+/* ---------------- 统计页: 两张趋势图上下对齐日期 ---------------- */
+/* 同为 30 天窗口, 两图却因各自的 y 轴刻度宽度不同而 plot area 不一样宽:
+   「用量趋势」左侧是金额轴、右侧是请求轴, 「模型用量趋势」只有左侧百分比轴,
+   Chart.js 各自量完刻度文字后把绘图区一缩, 同一个日期就上下错开.
+   两图都 layout 完后, 取 chartArea 的公共部分 (left 取大, right 取小),
+   给差的一边补 layout.padding —— 只补留白, 不动数据/比例/刻度.
+   afterLayout 在窗口缩放、图例切换后也会触发, 所以每次都会自动回到对齐态. */
+let trendAxisAlignQueued = false;
+function queueTrendAxisAlign() {
+  if (trendAxisAlignQueued) return;
+  trendAxisAlignQueued = true;
+  requestAnimationFrame(() => {
+    trendAxisAlignQueued = false;
+    alignTrendChartAreas();
+  });
+}
+function alignTrendChartAreas() {
+  if (!cTrend || !cModelTrend) return;
+  const a = cTrend.chartArea, b = cModelTrend.chartArea;
+  // 隐藏页 canvas 尺寸为 0: 等切回统计页重新 layout 后再对齐
+  if (!a || !b || !(a.width > 0) || !(b.width > 0)) return;
+  // 先把 padding 从 chartArea 上反推掉, 得到两图「自然」的绘图区边界:
+  // 每次都从同一基线重算, 图例来回切换不会把留白越补越大.
+  const pa = cTrend.options.layout.padding, pb = cModelTrend.options.layout.padding;
+  const al = a.left - pa.left, ar = a.right + pa.right;
+  const bl = b.left - pb.left, br = b.right + pb.right;
+  const left = Math.max(al, bl), right = Math.min(ar, br);
+  let changed = false;
+  for (const [pad, nl0, nr0] of [[pa, al, ar], [pb, bl, br]]) {
+    const nl = Math.max(0, left - nl0), nr = Math.max(0, nr0 - right);
+    // 1/100 像素内算对齐 (Chart.js 布局会带 0.5px 取整残差)
+    if (Math.abs(pad.left - nl) > 0.01 || Math.abs(pad.right - nr) > 0.01) {
+      pad.left = nl; pad.right = nr; changed = true;
+    }
+  }
+  if (changed) { cTrend.update("none"); cModelTrend.update("none"); }
+}
+const trendAxisAlignPlugin = {
+  id: "trendAxisAlign",
+  afterLayout: () => queueTrendAxisAlign(),
+};
 async function loadModelTrend() {
   const seq = ++modelTrendSeq;
   try {
@@ -1240,6 +1281,7 @@ function chartModelTrend(rangeModels) {
   cModelTrend = new Chart(canvas, {
     type: "line",
     data: { labels, datasets },
+    plugins: [trendAxisAlignPlugin],
     options: {
       responsive: false, maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
@@ -1299,6 +1341,7 @@ function chartTrend(trend) {
         { type: "line", label: t("totalTokens"), data: days.map((d) => d.total_input_tokens + d.total_output_tokens + d.total_reasoning_tokens), borderColor: COLOR.reasoning, borderWidth: 2, pointRadius: 1.5, tension: 0.3, yAxisID: "y2" },
       ],
     },
+    plugins: [trendAxisAlignPlugin],
     options: {
       responsive: false, maintainAspectRatio: false,
       interaction: { mode: "index", intersect: false },
