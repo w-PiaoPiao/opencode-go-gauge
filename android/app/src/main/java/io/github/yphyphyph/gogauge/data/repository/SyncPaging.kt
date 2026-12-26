@@ -85,6 +85,14 @@ internal object SyncPaging {
     fun isEmptyRawPage(rawItemCount: Int): Boolean = rawItemCount <= 0
 
     /**
+     * 本页是否是「过滤后空页」: records 为空, 但服务端原始 items 非空 (全是
+     * category=api 等被滤掉). 这类页不是「已追平」的证据, 不能计入 empty-batch
+     * 兜底 —— 无游标首轮遇到连续两页 api-only 也会提前收尾并前移游标.
+     */
+    fun isFilteredOnlyPage(recordCount: Int, rawItemCount: Int): Boolean =
+        recordCount == 0 && !isEmptyRawPage(rawItemCount)
+
+    /**
      * 账号本轮实际执行的同步模式 (sync-fix 设计规范 §1 E):
      * 增量轮询里距上次成功全量超过校准周期的账号升级为 full (自动校准历史缺口);
      * 用户显式点「全量同步」时 mode 恒为 full, 语义不变。

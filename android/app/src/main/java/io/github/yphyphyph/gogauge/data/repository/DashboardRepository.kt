@@ -887,7 +887,14 @@ class DashboardRepository(
                 // since 已知时它会在"已知数据段"被提前触发, 越过缺口后游标前移 ——
                 // 这正是自动增量同步漏数据的放大器, 必须让位给 since 边界判定。
                 if (mode == "incremental" && sinceMs == null) {
-                    emptyPages = SyncPaging.updateEmptyBatches(inserted, emptyPages)
+                    if (SyncPaging.isFilteredOnlyPage(records.size, usagePage.rawItemCount)) {
+                        // 过滤后的空页 (整页 api-only) 不是「已追平」的证据: 落库 0 条
+                        // 只因 category=api 被过滤, 游标后面仍有数据. 必须清零空批计数,
+                        // 否则无游标的首轮同步遇到连续两页 api-only 仍会提前收尾.
+                        emptyPages = 0
+                    } else {
+                        emptyPages = SyncPaging.updateEmptyBatches(inserted, emptyPages)
+                    }
                 }
                 val stopOnEmpty = SyncPaging.stopOnEmptyBatches(mode, sinceMs, emptyPages)
 

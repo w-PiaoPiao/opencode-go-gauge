@@ -167,6 +167,63 @@ def test_api_only_pages_do_not_count_as_end_of_data(engine, monkeypatch):
     assert db.count_records(aid) == 3
 
 
+def test_api_only_pages_do_not_count_as_empty_batches_without_cursor(engine, monkeypatch):
+    """since 未知 (新账号无游标) 时, 整页 api 的过滤空页也不能计入「连续两批 0 新增」."""
+    aid = engine
+    now = datetime.now(timezone.utc)
+    fresh_at = _iso(now - timedelta(minutes=2))
+    older_at = _iso(now - timedelta(hours=3))
+    pages = {
+        None: _FakePage([], cursor="c1", raw_item_count=100),
+        "c1": _FakePage([], cursor="c2", raw_item_count=100),
+        "c2": _FakePage([_FakeRec("fresh", fresh_at)], cursor="c3"),
+        "c3": _FakePage([_FakeRec("older", older_at)], cursor=None),
+    }
+    fetched: list = []
+
+    def fake_fetch(*_a, **kwargs):
+        fetched.append(kwargs.get("cursor"))
+        return pages[kwargs.get("cursor")]
+
+    monkeypatch.setattr(server, "fetch_usage_page", fake_fetch)
+    result = server._sync_one_account(aid, "acc", "incremental", None)
+
+    assert fetched == [None, "c1", "c2", "c3"], "无游标回退路径把两页 api-only 当成追平提前停了"
+    assert result["ok"] is True and not result.get("partial")
+    assert result["inserted"] == 2
+    assert db.count_records(aid) == 2
+
+
+def test_filtered_only_page_resets_empty_batch_streak(engine, monkeypatch):
+    """过滤空页插在「0 新增」中间要清零空批计数, 不能凑成连续两批而提前停."""
+    aid = engine
+    now = datetime.now(timezone.utc)
+    old1 = _iso(now - timedelta(hours=5))
+    old2 = _iso(now - timedelta(hours=4))
+    fresh = _iso(now - timedelta(minutes=1))
+    # 库里已有两条旧记录, 但没有游标 (since 未知) → 走「连续两批 0 新增」回退路径
+    db.insert_usage_records([_record("old1", old1), _record("old2", old2)], aid)
+    pages = {
+        None: _FakePage([_FakeRec("old1", old1)], cursor="c1"),             # 0 新增 → empty=1
+        "c1": _FakePage([], cursor="c2", raw_item_count=100),               # api-only → 清零
+        "c2": _FakePage([_FakeRec("old2", old2)], cursor="c3"),             # 0 新增 → empty=1
+        "c3": _FakePage([_FakeRec("fresh", fresh)], cursor=None),           # 新增 → 清零并到底
+    }
+    fetched: list = []
+
+    def fake_fetch(*_a, **kwargs):
+        fetched.append(kwargs.get("cursor"))
+        return pages[kwargs.get("cursor")]
+
+    monkeypatch.setattr(server, "fetch_usage_page", fake_fetch)
+    result = server._sync_one_account(aid, "acc", "incremental", None)
+
+    assert fetched == [None, "c1", "c2", "c3"], "api-only 页没有清零空批计数, 被当成连续两批 0 新增"
+    assert result["ok"] is True and not result.get("partial")
+    assert result["inserted"] == 1
+    assert db.count_records(aid) == 3
+
+
 def test_truly_empty_raw_pages_still_stop_pagination(engine, monkeypatch):
     """原始 items 也空 (raw_item_count=0) 连续两页 → 仍按防御规则收尾."""
     aid = engine

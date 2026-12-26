@@ -354,6 +354,15 @@ export default function ggTest() {
       expect(SyncPaging.isEmptyRawPage(0)).assertTrue()
     })
 
+    it('filtered_only_page_is_not_an_empty_batch', 0, () => {
+      // records=0 但原始 items>0: 是 api-only 过滤页, 必须清零空批计数 (不是「追平」证据)
+      expect(SyncPaging.isFilteredOnlyPage(0, 100)).assertTrue()
+      expect(SyncPaging.isFilteredOnlyPage(0, 1)).assertTrue()
+      expect(SyncPaging.isFilteredOnlyPage(0, 0)).assertFalse()
+      expect(SyncPaging.isFilteredOnlyPage(1, 100)).assertFalse()
+      expect(SyncPaging.isFilteredOnlyPage(5, 0)).assertFalse()
+    })
+
     it('truncated_only_when_budget_ended_without_natural_stop', 0, () => {
       // 预算耗尽且游标未耗尽/未达 since 边界/未撞窗口边界 -> 截断 (必须 partial)
       expect(SyncPaging.isTruncated(1000, 1000, false, false, false)).assertTrue()

@@ -417,10 +417,13 @@ export class DashboardRepository {
     // 会双双通过 running 检查, 互踩进度状态 (desktop _sync_lock / android syncMutex parity)
     this._progress = { running: true, mode: mode, page: 0, inserted: 0, phase: 'usage', message: '', account: '' }
 
-    const settings = await AppDb.settingsDao().getSettings()
-    const windowDays: number | null = settings.windowDays
-
     try {
+      // 读设置必须放在 try 内 (Android syncUsage 同位): 它位于置位 running 之后且
+      // 是 await —— 一旦抛错/被取消, 若在 try 之外就会跳过 finally, running 永久
+      // 为 true, 此后所有同步都只返回「已有同步任务进行中」直到杀进程.
+      const settings = await AppDb.settingsDao().getSettings()
+      const windowDays: number | null = settings.windowDays
+
       let totalInserted = 0
       let pages = 0
       const errors: string[] = []
@@ -609,6 +612,10 @@ export class DashboardRepository {
               reachedSince = true
               break
             }
+          } else if (SyncPaging.isFilteredOnlyPage(records.length, usagePage.rawItemCount)) {
+            // 过滤后的空页 (整页 api-only) 不是「已追平」的证据: 必须清零空批计数,
+            // 否则无游标首轮遇到连续两页 api-only 仍会提前收尾并前移游标.
+            emptyPages = 0
           } else if (inserted === 0) {
             emptyPages += 1
             if (emptyPages >= 2) {

@@ -139,6 +139,16 @@ class SyncPagingTest {
         assertTrue(SyncPaging.isEmptyRawPage(-1))
     }
 
+    @Test
+    fun `filtered-only page is not an empty batch`() {
+        // records=0 但原始 items>0: 是 api-only 过滤页, 不是「追平」的证据, 须清零空批计数
+        assertTrue(SyncPaging.isFilteredOnlyPage(0, 100))
+        assertTrue(SyncPaging.isFilteredOnlyPage(0, 1))
+        assertFalse(SyncPaging.isFilteredOnlyPage(0, 0)) // 真原始空页走 empty_record_pages 规则
+        assertFalse(SyncPaging.isFilteredOnlyPage(1, 100))
+        assertFalse(SyncPaging.isFilteredOnlyPage(5, 0))
+    }
+
     // ------------------------------------------------------------------
     // oldestMillis: 页内最早记录时间 (since 边界判定输入)
     // ------------------------------------------------------------------

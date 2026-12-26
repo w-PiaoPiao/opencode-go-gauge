@@ -119,6 +119,15 @@ export class SyncPaging {
   }
 
   /**
+   * 本页是否是「过滤后空页」: records 为空, 但原始 items 非空 (全是 category=api
+   * 等被滤掉). 这类页不是「已追平」的证据, 必须清零 empty-batch 计数 —— 否则
+   * 无游标首轮遇到连续两页 api-only 也会提前收尾并前移游标.
+   */
+  static isFilteredOnlyPage(recordCount: number, rawItemCount: number): boolean {
+    return recordCount === 0 && !SyncPaging.isEmptyRawPage(rawItemCount)
+  }
+
+  /**
    * 全量校准是否到期: 键缺失 / 解析失败 / 早于 now - days 天 → true。
    * 时钟偏快 (记录时间在未来) 不算过期, 避免每次同步都误触发全量。
    */
