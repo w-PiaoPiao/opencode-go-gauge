@@ -293,6 +293,22 @@ def test_parse_request_logs_skips_missing_id_or_time():
     assert page.retention_days is None
 
 
+def test_parse_request_logs_raw_item_count_includes_filtered_api_rows():
+    """raw_item_count 是过滤前的 items 数 (连续空页判定只能按它, 不能按 records)."""
+    page = api.parse_request_logs(REQUEST_LOGS)
+    assert len(page.records) == 2
+    assert page.raw_item_count == 3  # 3 个 items 里有 1 条 category=api 被滤掉
+
+    api_only = api.parse_request_logs({
+        "items": [{"category": "api", "id": "a", "startedAt": 1790427391447}],
+        "nextCursor": "cur",
+    })
+    assert api_only.records == []
+    assert api_only.raw_item_count == 1
+    assert api_only.next_cursor == "cur"  # 游标还在: 后面还有数据, 不能当到底
+
+    assert api.parse_request_logs(None).raw_item_count == 0
+    assert api.parse_request_logs({"items": "nope"}).raw_item_count == 0
 def test_parse_request_logs_bad_payload():
     assert api.parse_request_logs(None).records == []
     assert api.parse_request_logs({}).records == []

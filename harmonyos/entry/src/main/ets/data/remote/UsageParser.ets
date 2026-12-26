@@ -15,6 +15,9 @@ export interface UsagePage {
   records: UsageRecord[]
   nextCursor: string | null
   retentionDays: number | null
+  /** 服务端原始 items 条数 (category==inference 过滤前)。records 为空可能只是整页
+   *  category=api 的控制台调用 —— 不等同于数据到底, 不能据此停翻页。 */
+  rawItemCount: number
 }
 
 export class UsageParser {
@@ -64,10 +67,11 @@ export class UsageParser {
   static parseRequestLogsPayload(payload: Object | null): UsagePage {
     const root = Json.asObj(payload)
     if (root === null) {
-      return { records: [], nextCursor: null, retentionDays: null }
+      return { records: [], nextCursor: null, retentionDays: null, rawItemCount: 0 }
     }
     const records: UsageRecord[] = []
     const items = Json.asArr(root['items'])
+    const rawItemCount = items === null ? 0 : items.length
     if (items !== null) {
       for (const el of items) {
         const item = Json.asObj(el)
@@ -91,6 +95,7 @@ export class UsageParser {
       retentionDays: retention === undefined || retention === null
         ? null
         : Math.round(Json.num(retention)),
+      rawItemCount: rawItemCount,
     }
   }
 
@@ -100,7 +105,7 @@ export class UsageParser {
     try {
       payload = JSON.parse(text) as Object
     } catch (e) {
-      return { records: [], nextCursor: null, retentionDays: null }
+      return { records: [], nextCursor: null, retentionDays: null, rawItemCount: 0 }
     }
     return UsageParser.parseRequestLogsPayload(payload)
   }

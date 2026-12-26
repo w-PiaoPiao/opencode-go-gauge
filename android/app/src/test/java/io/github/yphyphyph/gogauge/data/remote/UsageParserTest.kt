@@ -114,6 +114,23 @@ class UsageParserTest {
     }
 
     @Test
+    fun `raw item count includes filtered api rows`() {
+        // 3 个 items 里 1 个 category=api 被滤掉: records=2, rawItemCount=3
+        val page = UsageParser.parseRequestLogs(requestLogs)
+        assertEquals(2, page.records.size)
+        assertEquals(3, page.rawItemCount)
+
+        val apiOnly = UsageParser.parseRequestLogs(
+            json.parseToJsonElement(
+                """{"items":[{"id":"a","startedAt":1790427391447,"category":"api"}],"nextCursor":"c"}"""
+            )
+        )
+        assertEquals(0, apiOnly.records.size)
+        assertEquals(1, apiOnly.rawItemCount)
+        assertTrue(apiOnly.nextCursor != null)  // 游标还在: 后面还有数据
+    }
+
+    @Test
     fun `malformed payloads yield empty page`() {
         val empty = UsageParser.parseRequestLogs(null)
         assertTrue(empty.records.isEmpty())

@@ -50,10 +50,12 @@ class _FakeRec:
 
 
 class _FakePage:
-    def __init__(self, records, cursor=None, retention_days=30):
+    def __init__(self, records, cursor=None, retention_days=30, raw_item_count=None):
         self.records = records
         self.next_cursor = cursor
         self.retention_days = retention_days
+        # 服务端原始 items 条数 (过滤前); 默认与 records 同长 (普通测试页).
+        self.raw_item_count = len(records) if raw_item_count is None else raw_item_count
 
 
 @pytest.fixture()
@@ -128,6 +130,57 @@ def test_incremental_stops_when_page_crosses_since(engine, monkeypatch):
     assert calls["n"] == 1
     assert result["ok"] is True and result["pages"] == 1
     assert db.count_records(aid) == 2  # 越界的旧记录也照常落库
+
+
+def test_api_only_pages_do_not_count_as_end_of_data(engine, monkeypatch):
+    """过滤后 records=[] 不代表服务端到底: 一页可能全是 category=api.
+
+    真实事故: 休眠后补拉, 连续两页 100% 是 api 控制台调用 → 旧代码把
+    「过滤后空页」当「游标耗尽」→ ok 收尾 + 游标前移 → 缺口永久跳过.
+    """
+    aid = engine
+    now = datetime.now(timezone.utc)
+    known_at = _iso(now - timedelta(minutes=30))
+    db.insert_usage_records([_record("known", known_at)], aid)
+    db.update_sync_state("ok", None, 1, aid)  # 游标 = known_at → since = known_at - 1h
+
+    fresh_at = _iso(now - timedelta(minutes=2))
+    old_at = _iso(now - timedelta(hours=3))
+    pages = {
+        None: _FakePage([_FakeRec("fresh", fresh_at)], cursor="c1"),
+        "c1": _FakePage([], cursor="c2", raw_item_count=100),  # 整页 api → 过滤后 0 条
+        "c2": _FakePage([], cursor="c3", raw_item_count=100),  # 又来一页整页 api
+        "c3": _FakePage([_FakeRec("older", old_at)], cursor="c4"),  # 越过 since
+    }
+    fetched: list = []
+
+    def fake_fetch(*_a, **kwargs):
+        fetched.append(kwargs.get("cursor"))
+        return pages[kwargs.get("cursor")]
+
+    monkeypatch.setattr(server, "fetch_usage_page", fake_fetch)
+    result = server._sync_one_account(aid, "acc", "incremental", None)
+
+    assert fetched == [None, "c1", "c2", "c3"], "过滤后空的两页把翻页提前停掉了"
+    assert result["ok"] is True and not result.get("partial")
+    assert result["inserted"] == 2
+    assert db.count_records(aid) == 3
+
+
+def test_truly_empty_raw_pages_still_stop_pagination(engine, monkeypatch):
+    """原始 items 也空 (raw_item_count=0) 连续两页 → 仍按防御规则收尾."""
+    aid = engine
+    calls = {"n": 0}
+
+    def fake_fetch(*_a, **kwargs):
+        calls["n"] += 1
+        return _FakePage([], cursor=f"c{calls['n']}", raw_item_count=0)
+
+    monkeypatch.setattr(server, "fetch_usage_page", fake_fetch)
+    result = server._sync_one_account(aid, "acc", "full", None)
+
+    assert calls["n"] == 2
+    assert result["ok"] is True and not result.get("partial")
 
 
 # ---------------------------------------------------------------------------

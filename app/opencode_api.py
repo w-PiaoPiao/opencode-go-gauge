@@ -189,6 +189,9 @@ class UsagePage:
     records: list[UsageRecord] = field(default_factory=list)
     next_cursor: Optional[str] = None
     retention_days: Optional[int] = None
+    # 服务端原始 items 条数 (过滤 category=inference 之前). records 为空可能只是
+    # 这一页全是 category=api 的控制台调用 —— 不等同于服务端没有数据了.
+    raw_item_count: int = 0
 
 
 class OpenCodeAPIError(Exception):
@@ -578,6 +581,7 @@ def parse_request_logs(payload: Any) -> UsagePage:
     if not isinstance(payload, dict):
         return UsagePage()
     items = payload.get("items")
+    raw_item_count = len(items) if isinstance(items, list) else 0
     records: list[UsageRecord] = []
     if isinstance(items, list):
         for item in items:
@@ -594,6 +598,7 @@ def parse_request_logs(payload: Any) -> UsagePage:
         records=records,
         next_cursor=str(cursor) if cursor else None,
         retention_days=_as_int(retention) if retention is not None else None,
+        raw_item_count=raw_item_count,
     )
 
 

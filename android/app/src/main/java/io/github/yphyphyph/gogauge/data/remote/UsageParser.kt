@@ -79,6 +79,7 @@ object UsageParser {
         val obj = payload as? JsonObject ?: return UsagePage()
         val records = mutableListOf<UsageRecord>()
         val items = obj["items"] as? JsonArray
+        val rawItemCount = items?.size ?: 0
         if (items != null) {
             for (element in items) {
                 val item = element as? JsonObject ?: continue
@@ -90,6 +91,11 @@ object UsageParser {
         }
         val cursor = obj["nextCursor"].asText().trim().ifEmpty { null }
         val retention = (obj["retentionDays"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
-        return UsagePage(records = records, nextCursor = cursor, retentionDays = retention)
+        return UsagePage(
+            records = records,
+            nextCursor = cursor,
+            retentionDays = retention,
+            rawItemCount = rawItemCount,
+        )
     }
 }

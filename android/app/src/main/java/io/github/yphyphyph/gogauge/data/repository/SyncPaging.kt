@@ -76,6 +76,15 @@ internal object SyncPaging {
         if (inserted == 0) emptyPages + 1 else 0
 
     /**
+     * 本页是否是「真正空页」—— 只认服务端原始 items 数为 0。
+     *
+     * request-logs 一页可能全是 category=api 的控制台自身调用: 过滤后 records 为空,
+     * 但游标仍在、后面还有数据。旧实现按过滤后的空判「到底」→ 缺口中间提前收尾 +
+     * 游标前移 → 缺口永久跳过 (2026-12 真实事故, desktop raw_item_count 同构)。
+     */
+    fun isEmptyRawPage(rawItemCount: Int): Boolean = rawItemCount <= 0
+
+    /**
      * 账号本轮实际执行的同步模式 (sync-fix 设计规范 §1 E):
      * 增量轮询里距上次成功全量超过校准周期的账号升级为 full (自动校准历史缺口);
      * 用户显式点「全量同步」时 mode 恒为 full, 语义不变。

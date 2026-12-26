@@ -127,6 +127,19 @@ class SyncPagingTest {
     }
 
     // ------------------------------------------------------------------
+    // 过滤后空页 != 服务端到底 (全是 category=api 的页仍要接着翻)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `api-only page with raw items is not an empty raw page`() {
+        // records 经过滤是 0 条, 但服务端原始 items 有 100 条 → 不能当空页收尾
+        assertFalse(SyncPaging.isEmptyRawPage(100))
+        assertFalse(SyncPaging.isEmptyRawPage(1))
+        assertTrue(SyncPaging.isEmptyRawPage(0))
+        assertTrue(SyncPaging.isEmptyRawPage(-1))
+    }
+
+    // ------------------------------------------------------------------
     // oldestMillis: 页内最早记录时间 (since 边界判定输入)
     // ------------------------------------------------------------------
 

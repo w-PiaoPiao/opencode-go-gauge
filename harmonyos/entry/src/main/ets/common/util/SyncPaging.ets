@@ -108,6 +108,17 @@ export class SyncPaging {
   }
 
   /**
+   * 本页是否是「真正空页」—— 只认服务端原始 items 数为 0。
+   *
+   * request-logs 一页可能全是 category=api 的控制台自身调用: 过滤后 records 为空,
+   * 但游标仍在、后面还有数据。旧实现按过滤后的空判「到底」→ 缺口中间提前收尾 +
+   * 游标前移 → 缺口永久跳过 (2026-12 真实事故, desktop raw_item_count 同构)。
+   */
+  static isEmptyRawPage(rawItemCount: number): boolean {
+    return rawItemCount <= 0
+  }
+
+  /**
    * 全量校准是否到期: 键缺失 / 解析失败 / 早于 now - days 天 → true。
    * 时钟偏快 (记录时间在未来) 不算过期, 避免每次同步都误触发全量。
    */

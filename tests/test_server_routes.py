@@ -424,6 +424,7 @@ class _FakePage:
         self.records = records
         self.next_cursor = None
         self.retention_days = 30
+        self.raw_item_count = len(records)
 
 
 class _FakeRecord:

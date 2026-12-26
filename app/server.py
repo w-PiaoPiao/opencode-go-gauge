@@ -738,11 +738,17 @@ def _sync_one_account(
                 with _sync_lock:
                     _sync_state["inserted"] = total_inserted
             else:
-                # 一页记录都没有: 连续两批视为服务端数据到底 (防御「有游标却持续空页」)
-                empty_record_pages += 1
-                if empty_record_pages >= 2:
-                    exhausted = True
-                    break
+                # 过滤后 records 为空 ≠ 服务端没有数据了: request-logs 一页可能
+                # 100 条全是 category=api 的控制台 self-call, 被 parse_request_logs
+                # 过滤掉。只有原始 items 本身为空才算真正的空页; 用过滤后的空
+                # 判「到底」会在缺口中间提前收尾 → 游标前移 → 缺口永久化。
+                if usage_page.raw_item_count > 0:
+                    empty_record_pages = 0
+                else:
+                    empty_record_pages += 1
+                    if empty_record_pages >= 2:
+                        exhausted = True
+                        break
             # 「连续两批 0 新增」兜底只在 since 未知 (账号还没有游标) 时使用;
             # since 已知时它会被「已知数据段」提前触发, 越过缺口后游标前移 ——
             # 这正是自动增量同步漏数据的放大器, 必须让位给 since 边界判定.

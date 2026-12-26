@@ -103,6 +103,9 @@
   **since 已知时禁用「连续两批 0 新增即停」**（会停在已知数据段、越不过缺口）；页数预算耗尽必须
   收尾为 partial（三端文案逐字一致：`达到单轮翻页上限 (数据不完整, 下次同步继续补拉; …)`），
   不得静默写 ok。页数预算增量/全量同为 1000 页。
+- 「空页到底」只能按过滤前原始 items 数判（`raw_item_count` / `rawItemCount`）：`request-logs`
+  一页可能 100 条全是 `category=api` 的控制台调用，过滤后 records 为空但游标/数据仍在。
+  **不得按过滤后的 records 为空当作数据到底**（连续两页 api-only 会提前收尾并前移游标，缺口永久跳过）。
 - 每账号每 7 天自动全量校准：settings payload 键 `last_full_sync_at:<aid>`，仅「full 且 ok」时写入；
   自愈旧版本遗留缺口、服务端迟到记录、失败页残留。不新增数据库列/迁移（三端 payload JSON 同键）。
 - 桌面端启动时若上次同步已过期会立即补一轮（`server.startup_sync_needed`）；是否升级为全量校准由

@@ -100,6 +100,8 @@ export default function ggTest() {
       expect(page.records.length).assertEqual(2)
       expect(page.nextCursor).assertEqual('cur_2')
       expect(page.retentionDays).assertEqual(30)
+      // 4 个原始 items 里有 1 条 api + 1 条无时间: records=2, rawItemCount 仍是 4
+      expect(page.rawItemCount).assertEqual(4)
       const first = page.records[0]
       expect(first.usgId).assertEqual('usg_abc123')
       expect(first.createdAt).assertEqual(new Date(1753773600000).toISOString())
@@ -125,6 +127,17 @@ export default function ggTest() {
     it('returns_empty_for_garbage_or_missing_items', 0, () => {
       expect(UsageParser.parseRequestLogsText('no records here').records.length).assertEqual(0)
       expect(UsageParser.parseRequestLogsText('{}').records.length).assertEqual(0)
+    })
+
+    it('raw_item_count_keeps_filtered_api_rows', 0, () => {
+      const page = UsageParser.parseRequestLogsText(REQUEST_LOGS_JSON)
+      expect(page.records.length).assertEqual(2)
+      expect(page.rawItemCount).assertEqual(4)
+      const apiOnly = UsageParser.parseRequestLogsText(
+        '{"items":[{"id":"only_api","startedAt":1753773600000,"category":"api"}],"nextCursor":"c"}')
+      expect(apiOnly.records.length).assertEqual(0)
+      expect(apiOnly.rawItemCount).assertEqual(1)
+      expect(apiOnly.nextCursor === 'c').assertTrue()  // 游标还在: 不能当到底
     })
 
     it('skips_records_without_id_or_startedAt', 0, () => {
@@ -332,6 +345,13 @@ export default function ggTest() {
       // 空页/时间解析失败不能当追平; since 未知时不适用该规则
       expect(SyncPaging.reachedSince(null, since)).assertFalse()
       expect(SyncPaging.reachedSince(500, null)).assertFalse()
+    })
+
+    it('filtered_api_only_page_is_not_raw_empty', 0, () => {
+      // 过滤后 records 为空, 但原始 items 有 100 条 → 不是空页, 必须继续翻
+      expect(SyncPaging.isEmptyRawPage(100)).assertFalse()
+      expect(SyncPaging.isEmptyRawPage(1)).assertFalse()
+      expect(SyncPaging.isEmptyRawPage(0)).assertTrue()
     })
 
     it('truncated_only_when_budget_ended_without_natural_stop', 0, () => {

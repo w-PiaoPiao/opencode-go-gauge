@@ -31,6 +31,9 @@ data class UsagePage(
     val records: List<UsageRecord> = emptyList(),
     val nextCursor: String? = null,
     val retentionDays: Int? = null,
+    // 服务端原始 items 条数 (category==inference 过滤前)。records 为空可能只是
+    // 整页 category=api 的控制台自身调用 —— 不等同于数据到底, 不能据此停翻页。
+    val rawItemCount: Int = 0,
 )
 
 /**

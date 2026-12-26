@@ -525,7 +525,7 @@ export class DashboardRepository {
       let page = 0
       let cursor: string | null = null
       let emptyPages = 0
-      // 连续「整页无记录」计数: 防御「游标还在但服务端持续返回空页」把 1000 页预算跑满
+      // 连续「原始 items 为空」计数: 防御「游标还在但服务端持续返回空页」把预算跑满
       let emptyRecordPages = 0
       let failedPages = 0
       let windowBoundaryReached = false
@@ -573,12 +573,19 @@ export class DashboardRepository {
           totalInserted += inserted
           this.updateProgress((p) => { p.inserted = totalInserted })
         } else {
-          // 整页无记录 (游标却还在): 连续两批视为服务端数据到底 (desktop empty_record_pages
-          // parity)。先于游标/边界判定 —— 避免 since 已知时异常持续空页把预算跑满。
-          emptyRecordPages += 1
-          if (emptyRecordPages >= 2) {
-            exhausted = true
-            break
+          // 过滤后 records 为空 ≠ 服务端到底: 一页可能全是 category=api 的控制台
+          // 调用 (parseRequestLogsPayload 已滤掉), 游标与数据都还在。只有服务端
+          // 原始 items 为空才算真正的空页 (desktop raw_item_count 同构) ——
+          // 旧代码按过滤后的空判到底, 连续两页 api 就会在缺口中间提前收尾并
+          // 前移游标, 缺口永久化。
+          if (SyncPaging.isEmptyRawPage(usagePage.rawItemCount)) {
+            emptyRecordPages += 1
+            if (emptyRecordPages >= 2) {
+              exhausted = true
+              break
+            }
+          } else {
+            emptyRecordPages = 0
           }
         }
         cursor = usagePage.nextCursor

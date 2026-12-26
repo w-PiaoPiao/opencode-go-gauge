@@ -784,8 +784,8 @@ class DashboardRepository(
             var page = 0
             var cursor: String? = null
             var emptyPages = 0
-            // 连续「整页无记录」计数: 防御「游标还在但服务端持续返回空页」把 1000 页
-            // 预算跑满后被误判成 truncated (desktop empty_record_pages / HarmonyOS 对齐)
+            // 连续「原始 items 为空」计数: 防御「游标还在但服务端持续返回空页」把
+            // 1000 页预算跑满后被误判成 truncated (desktop raw_item_count / Harmony 对齐)
             var emptyRecordPages = 0
             var failedPages = 0
             var pageRetries = 0
@@ -867,16 +867,19 @@ class DashboardRepository(
                     totalInserted += inserted
                     setProgress { it.copy(inserted = totalInserted) }
                 } else {
-                    // 防御「游标还在但服务端持续返回空页」(desktop empty_record_pages /
-                    // HarmonyOS 同构): 连续两页整页无记录即视为数据到底, 正常 exhausted
-                    // 收尾。放在游标/窗口/since 边界判定**之前** —— 否则 since 已知时
-                    // 病态空页会把 1000 页预算跑满, 被误判成 truncated (误报 partial 且
-                    // 游标不前进)。这是对齐桌面既有语义: 旧实现本就按"两批空即追平"收尾,
-                    // 此处不引入新的静默行为。
-                    emptyRecordPages++
-                    if (emptyRecordPages >= 2) {
-                        exhausted = true
-                        break
+                    // 过滤后 records 为空 ≠ 服务端到底: 一页可能全是 category=api 的
+                    // 控制台调用 (parseRequestLogs 已滤掉), 游标与数据都还在。
+                    // 只有服务端原始 items 为空才算真正的空页 (desktop raw_item_count
+                    // 同构) —— 旧代码按过滤后的空判到底, 连续两页 api 就会在缺口
+                    // 中间提前收尾并前移游标, 缺口永久化。
+                    if (SyncPaging.isEmptyRawPage(usagePage.rawItemCount)) {
+                        emptyRecordPages++
+                        if (emptyRecordPages >= 2) {
+                            exhausted = true
+                            break
+                        }
+                    } else {
+                        emptyRecordPages = 0
                     }
                 }
 
