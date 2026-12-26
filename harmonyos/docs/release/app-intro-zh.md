@@ -67,7 +67,7 @@ GoGauge 是 OpenCode Go 的用量仪表盘：把配额窗口、Token 构成、�
 • 数据来自 opencode.ai 官方控制台接口，接口调整时相关功能可能暂时不可用，请以官方页面显示为准。
 • 费用金额为接口返回的美元数值按实时汇率换算，仅供参考，不作为账单依据。
 • 本应用不向开发者服务器收集或上传任何用户数据，详见隐私政策。
-• 本项目基于 MIT 协议开源：https://github.com/w-PiaoPiao/opencode-go-gauge （上游项目：https://github.com/yphyphyph/opencode-go-gauge）
+• 本项目自 v2.2.5 起基于 MITNC-1.1（MIT + No Capture）协议开源：https://github.com/w-PiaoPiao/opencode-go-gauge （上游项目：https://github.com/yphyphyph/opencode-go-gauge）
 
 【反馈】
 问题与建议：https://github.com/w-PiaoPiao/opencode-go-gauge/issues
@@ -98,7 +98,7 @@ GoGauge 是 OpenCode Go 的用量仪表盘：把配额窗口、Token 构成、�
 | --- | --- |
 | 开发者/运营者 | `<待填：华为开发者账号实名认证主体名称>`（须与隐私政策一致） |
 | 版权声明 | `© 2026 GoGauge (yphyphyph)` |
-| 开源许可 | MIT License（见仓库根 `LICENSE`） |
+| 开源许可 | MITNC-1.1（MIT + No Capture，见仓库根 `LICENSE`） |
 | 支持邮箱 | `<待填：邮箱>` |
 | 开源仓库 | https://github.com/w-PiaoPiao/opencode-go-gauge |
 | 上游仓库 | https://github.com/yphyphyph/opencode-go-gauge |

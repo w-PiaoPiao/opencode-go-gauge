@@ -67,7 +67,7 @@ GoGauge is a usage dashboard for OpenCode Go. It puts quota windows, token compo
 • Data comes from official opencode.ai console APIs and may be temporarily unavailable if those APIs change; the official website is authoritative.
 • Cost figures are USD values returned by the API converted with a live FX rate, for reference only — not a billing statement.
 • The app does not collect or upload user data to a developer server. See the privacy policy for details.
-• Open source under the MIT license: https://github.com/w-PiaoPiao/opencode-go-gauge (upstream: https://github.com/yphyphyph/opencode-go-gauge)
+• Source-available under the MITNC-1.1 (MIT + No Capture) license since v2.2.5: https://github.com/w-PiaoPiao/opencode-go-gauge (upstream: https://github.com/yphyphyph/opencode-go-gauge)
 
 **FEEDBACK**
 Issues & suggestions: https://github.com/w-PiaoPiao/opencode-go-gauge/issues

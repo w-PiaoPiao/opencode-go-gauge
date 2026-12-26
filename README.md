@@ -147,6 +147,8 @@ Python · pywebview (WebView2 / WKWebView) · SQLite · Chart.js · pystray
 - 数据提供：**OpenCode**
 - 原始项目：**yphyphyph** —— [yphyphyph/opencode-go-gauge](https://github.com/yphyphyph/opencode-go-gauge)（本项目 fork 自该仓库）
 
-## 📄 License
+## 📄 许可证
 
-[MIT](LICENSE) © GoGauge
+自 v2.2.5 起，GoGauge 采用 [MITNC-1.1（MIT + No Capture）](LICENSE) 协议：在 MIT 式宽松授权的基础上，排除对公开 AI 研究成果施加限制并保留自身不受限模型、或以邀请制封锁前沿能力的实体。个人、公司及不受该行为影响的团队仍可自由使用、修改、分发与商用，详见 [MITNC 协议](https://github.com/the-shop/mitnc)。
+
+v2.2.4 及更早版本按其发布时的 [MIT 协议](LICENSE-MIT) 授权，已经授予的权利不受影响。

@@ -149,4 +149,6 @@ Python · pywebview (WebView2 / WKWebView) · SQLite · Chart.js · pystray
 
 ## 📄 License
 
-[MIT](LICENSE) © GoGauge
+Starting with v2.2.5, GoGauge is licensed under [MITNC-1.1 (MIT + No Capture)](LICENSE): MIT-style permissive terms, excluding entities that restrict public AI research while keeping unrestricted internal models, or that gate frontier capabilities behind invitation-only access. Individuals, companies and teams unaffected by that conduct remain free to use, modify, distribute and sell the work — see the [MITNC license](https://github.com/the-shop/mitnc).
+
+Versions v2.2.4 and earlier remain available under the [MIT license](LICENSE-MIT) they were published with; rights already granted are not affected.
